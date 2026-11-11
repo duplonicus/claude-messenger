@@ -31,3 +31,4 @@ packages = ["messenger"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
