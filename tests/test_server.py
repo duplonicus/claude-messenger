@@ -24,11 +24,11 @@ def wired(store, monkeypatch):
 
 
 def tool_schemas():
-    return {t.name: sorted(t.inputSchema["properties"]) for t in asyncio.run(server.mcp.list_tools())}
+    return {t.name: sorted(t.input_schema["properties"]) for t in asyncio.run(server.mcp.list_tools())}
 
 
 def test_only_the_send_tools_are_marked_as_acting_on_the_world():
-    hints = {t.name: (t.annotations.readOnlyHint, t.annotations.destructiveHint) for t in asyncio.run(server.mcp.list_tools())}
+    hints = {t.name: (t.annotations.read_only_hint, t.annotations.destructive_hint) for t in asyncio.run(server.mcp.list_tools())}
     assert hints == {
         "list_contacts": (True, None),
         "search_contacts": (True, None),

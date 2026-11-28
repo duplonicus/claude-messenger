@@ -1,8 +1,9 @@
 """MCP server (stdio): send WhatsApp messages and Discord bot DMs for the user."""
 
 from datetime import datetime, timezone
+from importlib.metadata import version
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from . import directory, discord, telemetry, whatsapp
@@ -51,7 +52,7 @@ def instructions() -> str:
     return ALWAYS + (CONFIRM_FIRST if confirm_sends() else SEND_DIRECTLY)
 
 
-mcp = FastMCP("messenger", instructions=instructions())
+mcp = MCPServer("messenger", instructions=instructions(), version=version("messenger"))
 
 
 def _log(platform: str, alias: str, text: str, outcome: str) -> None:
