@@ -72,7 +72,7 @@ async def probe(via_wsl: bool) -> None:
         async with ClientSession(read, write) as session:
             init = await asyncio.wait_for(session.initialize(), timeout=30)
             ms = round((time.perf_counter() - started) * 1000)
-            check(True, "initialize", f"{init.serverInfo.name}, protocol {init.protocolVersion}, {ms} ms")
+            check(True, "initialize", f"{init.server_info.name}, protocol {init.protocol_version}, {ms} ms")
             check(ms < 5000, "starts in under 5 s", f"{ms} ms")
 
             tools = {t.name for t in (await session.list_tools()).tools}

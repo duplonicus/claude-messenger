@@ -39,7 +39,7 @@ METRICS_EVERY_MS = 15_000
 
 log = logging.getLogger("messenger")
 _tracer = None  # set by setup() when tracing is on
-_server_kind = None  # SpanKind.SERVER, imported with the rest of tracing
+_tool_kind = None  # SpanKind.INTERNAL, imported with the rest of tracing
 _provider = None
 _meters = None  # MeterProvider, when metrics are on
 _calls = None  # counter: tool calls by tool and outcome
@@ -111,7 +111,7 @@ def _setup_logging() -> None:
 
 def _setup_tracing() -> str:
     """Turn tracing on if asked. Returns the mode actually in effect."""
-    global _tracer, _provider, _server_kind
+    global _tracer, _provider, _tool_kind
     mode = setting("MESSENGER_TRACES", "off").lower()
     if mode not in ("otlp", "console"):
         return "off"
@@ -142,10 +142,11 @@ def _setup_tracing() -> str:
     trace.set_tracer_provider(provider)
     _provider = provider
     _tracer = trace.get_tracer(SERVICE)
-    # A tool call is this server handling a client's request. Jaeger's Monitor
-    # tab (and most RED dashboards) only count SERVER spans; the default kind,
-    # INTERNAL, leaves it empty.
-    _server_kind = trace.SpanKind.SERVER
+    # The mcp 2.x SDK opens a SERVER span for each request ("tools/call <name>",
+    # "tools/list", ...), and that is what Jaeger's Monitor tab counts. The tool
+    # span is its child, so it is INTERNAL: a second SERVER span per call would
+    # count every tool call twice.
+    _tool_kind = trace.SpanKind.INTERNAL
 
     try:
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
@@ -248,7 +249,7 @@ def _outcome(result) -> str:
 def observed(fn):
     """Log, trace and count one tool call: who it was for, how long, how it ended.
 
-    Wraps the plain function, so FastMCP still sees the original signature.
+    Wraps the plain function, so MCPServer still sees the original signature.
     Only argument *shapes* are recorded: text length, masked recipient.
     """
 
@@ -264,7 +265,7 @@ def observed(fn):
         if "query" in named:
             ctx["query_chars"] = len(str(named["query"]))
 
-        span_cm = _tracer.start_as_current_span(f"tool {fn.__name__}", kind=_server_kind) if _tracer else None
+        span_cm = _tracer.start_as_current_span(f"tool {fn.__name__}", kind=_tool_kind) if _tracer else None
         span = span_cm.__enter__() if span_cm else None
         started = time.perf_counter()
         try:

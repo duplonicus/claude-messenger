@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -169,6 +170,19 @@ def stop(proc):
     return out, err
 
 
+def span_kinds(err: str) -> dict[str, str]:
+    """Span name -> kind, from the console exporter's pretty-printed JSON on stderr."""
+    decoder, kinds = json.JSONDecoder(), {}
+    for m in re.finditer(r"^\{$", err, re.M):
+        try:
+            obj, _ = decoder.raw_decode(err, m.start())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and "kind" in obj:
+            kinds[obj["name"]] = obj["kind"]
+    return kinds
+
+
 @pytest.mark.parametrize("traces, metrics", [("off", "off"), ("console", "off"), ("off", "console"), ("console", "console")])
 def test_stdout_carries_only_protocol_messages(tmp_path, traces, metrics):
     """The console exporters are the dangerous ones: both default to stdout."""
@@ -186,8 +200,9 @@ def test_stdout_carries_only_protocol_messages(tmp_path, traces, metrics):
     assert "tool call" in events
     assert events[-1] == "stopping on signal" and logged[-1]["signal"] == "SIGTERM"
     if traces == "console":
-        assert '"name": "tool list_contacts"' in err  # the span, on stderr
-        assert '"kind": "SpanKind.SERVER"' in err  # what Jaeger's Monitor tab counts
+        kinds = span_kinds(err)
+        assert kinds["tool list_contacts"] == "SpanKind.INTERNAL"  # our span, on stderr
+        assert kinds["tools/call list_contacts"] == "SpanKind.SERVER"  # the SDK's: what Jaeger's Monitor counts, once per call
     if metrics == "console":
         assert '"name": "messenger.tool.calls"' in err  # the final export, on stderr
 

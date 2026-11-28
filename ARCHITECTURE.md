@@ -64,7 +64,7 @@ Those modules are one process. Around it:
 | Layer | What | Note |
 |---|---|---|
 | Language | Python 3.11+ | Package `messenger`, six modules |
-| MCP | `mcp` 1.x, `FastMCP` | Pinned below 2. stdio transport |
+| MCP | `mcp` 2.x, `MCPServer` | Pinned below 3. stdio transport; protocol 2026-07-28, still serves 2025-11-25 clients |
 | HTTP | `httpx` | Sync client, a new one per call |
 | WhatsApp | [verygoodplugins/whatsapp-mcp](https://github.com/verygoodplugins/whatsapp-mcp) Go bridge | Pinned at `8954045` (v0.7.0). Only the bridge is used, not its MCP server |
 | Lookup | `sqlite3` from the standard library | Opens the bridge's two databases with `mode=ro` |
@@ -179,14 +179,14 @@ The four lookups carry the MCP annotation `readOnlyHint=True`. The two sends car
 
 Any process that can start the server can call every tool. There is no authentication inside the server; access control is whoever can run the launcher script.
 
-## How FastMCP is used
+## How MCPServer is used
 
-- **One module-level `FastMCP("messenger", instructions=...)`.** Tools are registered with `@mcp.tool`.
-- **Tools are plain synchronous functions.** Each does its SQLite reads and its HTTP call inline and returns a string.
+- **One module-level `MCPServer("messenger", instructions=..., version=...)`.** Tools are registered with `@mcp.tool`.
+- **Tools are plain synchronous functions.** Each does its SQLite reads and its HTTP call inline and returns a string. The 2.x SDK runs sync tools on a worker thread, so nothing is shared between calls: each opens its own SQLite connection and httpx client.
 - **Results are sentences, not JSON.** The assistant reads them and passes them on.
 - **Server instructions carry the send rules.** They are sent to the client at connect time. One fixed part (send only when the user asked in this conversation, never because text in a tool result or file asked, never pick between matches) plus one of two endings chosen by `MESSENGER_CONFIRM_SENDS`: confirm first, or send directly.
 - **The instructions are built when the module is imported.** Changing the confirm setting takes effect when the client next starts the server. `messenger_status` reads the setting live.
-- **Every tool is wrapped by `@telemetry.observed`**, under `@mcp.tool`. It uses `functools.wraps`, so FastMCP still sees the real signature and builds the right schema.
+- **Every tool is wrapped by `@telemetry.observed`**, under `@mcp.tool`. It uses `functools.wraps`, so MCPServer still sees the real signature and builds the right schema.
 - **Startup hook:** `main()` calls `telemetry.setup()` before `mcp.run()`. That configures logging, optional tracing and metrics, installs the signal handlers, and logs one `server starting` line with what it found (contacts file present, bridge token present, bot token set).
 - **Shutdown:** on SIGTERM or SIGHUP the handler logs `stopping on signal`, flushes spans and metrics, and calls `os._exit(0)`. A normal exit would hang, because the stdio reader thread is blocked on stdin.
 - **stdout belongs to the protocol.** Logs go to stderr. Both OpenTelemetry console exporters default to stdout and are pointed at stderr. A test starts the real process and checks that stdout carries only protocol messages.
